@@ -216,14 +216,15 @@ mod tests {
 
     #[tokio::test]
     async fn test_get_username_from_email_success() {
-        // Construction reports, so the found-user path must not build the
-        // missing-username error at all.
         static CRITICAL: AtomicUsize = AtomicUsize::new(0);
-        let _ = install_error_sink(Box::new(|event| {
-            if event.fingerprint.ends_with("::CriticalError") {
-                CRITICAL.fetch_add(1, Ordering::Relaxed);
-            }
-        }));
+        assert!(
+            install_error_sink(Box::new(|event| {
+                if event.fingerprint.ends_with("::CriticalError") {
+                    CRITICAL.fetch_add(1, Ordering::Relaxed);
+                }
+            })),
+            "error sink already installed"
+        );
         let before = CRITICAL.load(Ordering::Relaxed);
 
         let mock_client = MockCognitoClient {
