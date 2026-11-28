@@ -58,10 +58,12 @@ impl CognitoUtil {
             .unwrap_or_default()
             .pop()
             .map(|user| {
-                user.username.ok_or(CriticalError::new(&format!(
-                    "User found but username is missing (attribute: '{}', value: '{}').",
-                    attribute, value
-                )))
+                user.username.ok_or_else(|| {
+                    CriticalError::new(&format!(
+                        "User found but username is missing (attribute: '{}', value: '{}').",
+                        attribute, value
+                    ))
+                })
             })
             .transpose()
     }
@@ -167,10 +169,13 @@ register_ctx_singleton!(dyn CognitoCtxView, dyn CognitoBackend, |ctx: Arc<
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use crate::test_ctx::TestCtx;
 
     use super::*;
     use aws_sdk_cognitoidentityprovider::types::UserType;
+    use fractic_server_error::install_error_sink;
 
     // Mock client implemenation.
     struct MockCognitoClient {
@@ -211,6 +216,16 @@ mod tests {
 
     #[tokio::test]
     async fn test_get_username_from_email_success() {
+        // Construction reports, so the found-user path must not build the
+        // missing-username error at all.
+        static CRITICAL: AtomicUsize = AtomicUsize::new(0);
+        let _ = install_error_sink(Box::new(|event| {
+            if event.fingerprint.ends_with("::CriticalError") {
+                CRITICAL.fetch_add(1, Ordering::Relaxed);
+            }
+        }));
+        let before = CRITICAL.load(Ordering::Relaxed);
+
         let mock_client = MockCognitoClient {
             should_find_user: true,
         };
@@ -220,6 +235,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(username, Some("username".to_string()));
+        assert_eq!(CRITICAL.load(Ordering::Relaxed), before);
     }
 
     #[tokio::test]
