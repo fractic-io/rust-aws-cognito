@@ -58,10 +58,12 @@ impl CognitoUtil {
             .unwrap_or_default()
             .pop()
             .map(|user| {
-                user.username.ok_or(CriticalError::new(&format!(
-                    "User found but username is missing (attribute: '{}', value: '{}').",
-                    attribute, value
-                )))
+                user.username.ok_or_else(|| {
+                    CriticalError::new(&format!(
+                        "User found but username is missing (attribute: '{}', value: '{}').",
+                        attribute, value
+                    ))
+                })
             })
             .transpose()
     }
