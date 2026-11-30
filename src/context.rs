@@ -23,8 +23,6 @@ pub(crate) mod test_ctx {
             COGNITO_REGION: String,
             COGNITO_USER_POOL_ID: String,
         },
-        secrets_fetch_region: DUMMY,
-        secrets_fetch_id: DUMMY,
         secrets {},
         deps {},
         views {
