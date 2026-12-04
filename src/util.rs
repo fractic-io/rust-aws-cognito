@@ -176,7 +176,7 @@ mod tests {
     use super::*;
     use aws_sdk_cognitoidentityprovider::types::UserType;
 
-    // Mock client implemenation, which records the calls it gets.
+    // Mock client, which records the calls it gets.
     #[derive(Default)]
     struct MockCognitoClient {
         should_find_user: bool,
