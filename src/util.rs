@@ -47,7 +47,7 @@ impl CognitoUtil {
             .backend
             .list_users(
                 self.user_pool_id.clone(),
-                format!("{} = \"{}\"", attribute, value),
+                equals_filter(attribute, value),
                 1,
             )
             .await
@@ -68,14 +68,6 @@ impl CognitoUtil {
             .transpose()
     }
 
-    pub async fn get_username_from_email(
-        &self,
-        email: &str,
-    ) -> Result<Option<String>, ServerError> {
-        self.get_username_from_attribute(EMAIL_ATTRIBUTE, email)
-            .await
-    }
-
     pub async fn delete_email_for_user(&self, user_sub: &str) -> Result<(), ServerError> {
         if let Some(username) = self
             .get_username_from_attribute(USER_SUB_ATTRIBUTE, user_sub)
@@ -93,6 +85,14 @@ impl CognitoUtil {
 
         Ok(())
     }
+}
+
+/// A `ListUsers` filter that matches the users whose `attribute` is exactly
+/// `value`. The API reference asks for quotation marks inside the value to be
+/// escaped with a backslash, which makes the backslash itself one to escape.
+fn equals_filter(attribute: &str, value: &str) -> String {
+    let value = value.replace('\\', "\\\\").replace('"', "\\\"");
+    format!("{attribute} = \"{value}\"")
 }
 
 // CognitoClient trait implementation.
@@ -169,23 +169,29 @@ register_ctx_singleton!(dyn CognitoCtxView, dyn CognitoBackend, |ctx: Arc<
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
+
     use crate::test_ctx::TestCtx;
 
     use super::*;
     use aws_sdk_cognitoidentityprovider::types::UserType;
 
-    // Mock client implemenation.
+    // Mock client, which records the calls it gets.
+    #[derive(Default)]
     struct MockCognitoClient {
         should_find_user: bool,
+        filters: Mutex<Vec<String>>,
+        deleted: Mutex<Vec<(String, Vec<String>)>>,
     }
     #[async_trait]
     impl CognitoBackend for MockCognitoClient {
         async fn list_users(
             &self,
             _user_pool_id: String,
-            _filter: String,
+            filter: String,
             _limit: i32,
         ) -> Result<ListUsersOutput, SdkError<ListUsersError>> {
+            self.filters.lock().unwrap().push(filter);
             let mut builder = ListUsersOutput::builder();
             if self.should_find_user {
                 builder = builder.users(UserType::builder().username("username").build());
@@ -196,44 +202,53 @@ mod tests {
         async fn admin_delete_user_attributes(
             &self,
             _user_pool_id: String,
-            _username: String,
-            _attributes: Vec<String>,
+            username: String,
+            attributes: Vec<String>,
         ) -> Result<AdminDeleteUserAttributesOutput, SdkError<AdminDeleteUserAttributesError>>
         {
+            self.deleted.lock().unwrap().push((username, attributes));
             let builder = AdminDeleteUserAttributesOutput::builder();
             Ok(builder.build())
         }
     }
 
-    async fn build_util(mock_backend: MockCognitoClient) -> CognitoUtil {
+    async fn build_util(mock_backend: Arc<MockCognitoClient>) -> CognitoUtil {
         let ctx = TestCtx::init_test("mock-region".to_string(), "mock-user-pool-id".to_string());
-        ctx.override_cognito_backend(Arc::new(mock_backend)).await;
+        ctx.override_cognito_backend(mock_backend).await;
         CognitoUtil::new(&*ctx).await.unwrap()
     }
 
     #[tokio::test]
-    async fn test_get_username_from_email_success() {
-        let mock_client = MockCognitoClient {
+    async fn test_delete_email_for_user_success() {
+        let mock_client = Arc::new(MockCognitoClient {
             should_find_user: true,
-        };
-        let util = build_util(mock_client).await;
-        let username = util
-            .get_username_from_email("abc@example.com")
-            .await
-            .unwrap();
-        assert_eq!(username, Some("username".to_string()));
+            ..Default::default()
+        });
+        let util = build_util(mock_client.clone()).await;
+        util.delete_email_for_user("user-sub").await.unwrap();
+        assert_eq!(
+            *mock_client.filters.lock().unwrap(),
+            vec![r#"sub = "user-sub""#.to_string()]
+        );
+        assert_eq!(
+            *mock_client.deleted.lock().unwrap(),
+            vec![("username".to_string(), vec!["email".to_string()])]
+        );
     }
 
     #[tokio::test]
-    async fn test_get_username_from_email_not_found() {
-        let mock_client = MockCognitoClient {
-            should_find_user: false,
-        };
-        let util = build_util(mock_client).await;
-        let username = util
-            .get_username_from_email("abc@example.com")
-            .await
-            .unwrap();
-        assert_eq!(username, None);
+    async fn test_delete_email_for_user_not_found() {
+        let mock_client = Arc::new(MockCognitoClient::default());
+        let util = build_util(mock_client.clone()).await;
+        util.delete_email_for_user("user-sub").await.unwrap();
+        assert!(mock_client.deleted.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn test_equals_filter_escapes_the_value() {
+        assert_eq!(
+            equals_filter("sub", r#"a" or name ^= "b\c"#),
+            r#"sub = "a\" or name ^= \"b\\c""#
+        );
     }
 }
