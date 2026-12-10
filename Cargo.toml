@@ -1,16 +1,22 @@
 [package]
 name = "fractic-aws-cognito"
-version = "0.1.0"
+version = "0.2.0-beta.1"
 authors = ["Mart van Buren <mart@fractic.io>"]
 edition = "2021"
+description = "A wrapper over the AWS Cognito SDK for managing the users of a user pool."
+license = "MIT"
+repository = "https://github.com/fractic-io/rust-aws-cognito"
+readme = "README.md"
+keywords = ["aws", "cognito", "authentication"]
+categories = ["api-bindings", "authentication"]
 
 [dependencies]
 async-trait = "^0.1.80"
 aws-config = "^1.5.1"
 aws-sdk-cognitoidentityprovider = "^1.35.0"
-fractic-context = { git = "https://github.com/fractic-io/rust-context.git" }
-fractic-core = { git = "https://github.com/fractic-io/rust-core.git" }
-fractic-server-error = { git = "https://github.com/fractic-io/rust-server-error.git" }
+fractic-context = { version = "2.1.0-beta.1", git = "https://github.com/fractic-io/rust-context.git" }
+fractic-core = { version = "0.2.0-beta.1", git = "https://github.com/fractic-io/rust-core.git" }
+fractic-server-error = { version = "0.6.0-beta.1", git = "https://github.com/fractic-io/rust-server-error.git" }
 tokio = { version = "^1", features = ["full"] }
 
 [lints.clippy]
