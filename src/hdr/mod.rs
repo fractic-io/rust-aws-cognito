@@ -8,7 +8,7 @@ pub use crate::util::CognitoUtil;
 pub use crate::context::*;
 
 // The seam between the util and the AWS SDK, which a test swaps.
-pub use crate::util::CognitoBackend;
+pub use crate::util::{CognitoBackend, CtxHasCognitoBackend};
 
 // Errors.
 pub use crate::errors::CognitoCalloutError;
